@@ -1,0 +1,39 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: beam_chat_dev
+    image: beam_chat_dev:latest
+    ports:
+      - "4000:4000"
+    environment:
+      - MIX_ENV=dev
+      # 确保绑定到 0.0.0.0 以便从宿主机访问
+      - PHX_SERVER=true
+      - PHX_HOST=0.0.0.0
+    volumes:
+      # 挂载源码目录，实现代码热重载
+      - .:/app
+      
+      # 使用 Docker 卷隔离依赖和构建产物，避免与本地(Windows/WSL)环境冲突
+      # 这样容器内的 Linux 二进制文件不会干扰本地，反之亦然
+      - beam_chat_build:/app/_build
+      - beam_chat_deps:/app/deps
+      - beam_chat_node_modules:/app/assets/node_modules
+      
+    # 启动命令：确保依赖已安装，然后启动服务
+    command: >
+      sh -c "mix deps.get && 
+             mix ecto.migrate && 
+             npm install --prefix assets && 
+             mix phx.server"
+    
+    # 开启 TTY 和标准输入，以便交互
+    tty: true
+    stdin_open: true
+
+volumes:
+  beam_chat_build:
+  beam_chat_deps:
+  beam_chat_node_modules:

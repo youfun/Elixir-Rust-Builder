@@ -1,0 +1,73 @@
+# ==========================================
+# 通用基础环境镜像构建文件
+# 支持动态指定 Elixir, OTP, Node 版本
+#
+# 使用示例:
+# docker build -f Dockerfile.base \
+#   --build-arg ELIXIR_VERSION=1.17.3 \
+#   --build-arg OTP_VERSION=27.2.3 \
+#   --build-arg NODE_VERSION=20 \
+#   -t beam_chat_builder:e1.17-n20 .
+# ==========================================
+
+ARG ELIXIR_VERSION=1.17.3
+ARG OTP_VERSION=27.2.3
+ARG DEBIAN_VERSION=bookworm-20250203-slim
+ARG NODE_VERSION=20
+
+# [辅助阶段] Node 环境 (版本可动态替换)
+FROM node:${NODE_VERSION}-bookworm-slim AS node-source
+
+# ---------------------------------------------------------------------
+# Base Stage
+# ---------------------------------------------------------------------
+FROM docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION} AS base
+
+# 1. 安装基础编译依赖 + NSIS
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+     build-essential \
+     git \
+     curl \
+     gnupg \
+     p7zip-full \
+     ca-certificates \
+     xz-utils \
+     clang \
+     lld \
+     llvm \
+     nsis \
+     pkg-config \
+     libssl-dev \
+  && rm -rf /var/lib/apt/lists/*
+
+# 2. 安装 Rust 工具链 & Windows Target
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse 
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable && \
+    rustup target add x86_64-pc-windows-msvc
+
+# 3. 安装 cargo-binstall 和 cargo-xwin
+RUN curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash && \
+    cargo binstall -y cargo-xwin
+
+# 4. Node环境 & Tauri CLI
+COPY --from=node-source /usr/local/bin /usr/local/bin
+COPY --from=node-source /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN npm install -g @tauri-apps/cli
+
+# 5. Zig (Burrito 依赖)
+WORKDIR /tmp
+RUN curl -fL "https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz" -o zig.tar.xz && \
+    tar -xf zig.tar.xz && mv zig-x86_64-linux-0.15.2 /usr/local/zig && rm zig.tar.xz
+ENV PATH="/usr/local/zig:${PATH}"
+
+# 6. Elixir 基础配置
+WORKDIR /app
+RUN mix local.hex --force && mix local.rebar --force
+ENV MIX_ENV="prod"
+
+# 到此为止，所有耗时的环境安装都已完成

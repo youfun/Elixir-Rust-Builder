@@ -1,0 +1,74 @@
+# ==========================================
+# 快速构建文件 (依赖 Dockerfile.base 构建的镜像)
+# 1. 先构建基础镜像: docker build -f Dockerfile.base -t beam_chat_builder:latest .
+# 2. 再运行此构建:   docker build -f Dockerfile.quick --output type=local,dest=./dist_win .
+# ==========================================
+
+FROM beam_chat_builder:latest AS builder
+
+ARG APP_NAME=:beam_chat_desktop
+ENV MIX_ENV="prod"
+WORKDIR /app
+
+# ===========================
+# 第一阶段：构建 Elixir 后端
+# ===========================
+COPY mix.exs mix.lock ./
+RUN mix deps.get --only $MIX_ENV
+RUN mkdir config
+
+COPY config/config.exs config/${MIX_ENV}.exs config/
+
+# Jido AI 补丁逻辑
+RUN if [ -f deps/jido_ai/mix.exs ]; then \
+        sed -i 's/{:typedstruct, "~> 0.5"}/{:typed_struct, "~> 0.3"}/g' deps/jido_ai/mix.exs; \
+    fi && \
+    sed -i '/"typedstruct":/d' mix.lock && \
+    rm -rf deps/typedstruct _build/prod/lib/typedstruct && \
+    mix deps.get && mix deps.compile
+
+COPY priv priv
+COPY lib lib
+RUN mix compile
+
+# Elixir 前端资源
+COPY assets assets
+RUN if [ -f assets/package.json ]; then cd assets && npm install && cd ..; fi
+RUN mix assets.setup && mix assets.deploy
+
+COPY config/runtime.exs config/
+COPY rel rel
+RUN rm -rf _build/prod/lib/typedstruct
+
+# 生成 Elixir 单文件 EXE
+RUN mix release beam_chat_desktop
+
+# ===========================
+# 第二阶段：构建 Tauri 安装包
+# ===========================
+
+# 复制 Tauri 源码
+COPY tauri tauri
+
+# 进入 Tauri 目录开始操作
+WORKDIR /app/tauri
+
+# 1. 安装前端依赖
+RUN npm install
+
+# 2. 设置 Sidecar
+RUN rm -f src-tauri/beam_chat_backend-x86_64-pc-windows-msvc.exe && \
+    cp /app/burrito_out/beam_chat_desktop_windows.exe \
+       src-tauri/beam_chat_backend-x86_64-pc-windows-msvc.exe
+
+# 3. 执行 Tauri 构建
+RUN tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc
+
+# ===========================
+# 导出阶段
+# ===========================
+FROM scratch AS export-release
+
+# 导出构建产物
+COPY --from=builder /app/tauri/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/ /bundle/
+COPY --from=builder /app/burrito_out/ /burrito_out/
