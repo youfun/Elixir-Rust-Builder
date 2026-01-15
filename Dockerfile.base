@@ -7,7 +7,7 @@
 #   --build-arg ELIXIR_VERSION=1.17.3 \
 #   --build-arg OTP_VERSION=27.2.3 \
 #   --build-arg NODE_VERSION=20 \
-#   -t beam_chat_builder:e1.17-n20 .
+#   -t elixir-rust-builder:e1.17-n20 .
 # ==========================================
 
 ARG ELIXIR_VERSION=1.17.3

@@ -1,9 +1,9 @@
 # ==========================================
 # 开发环境镜像构建文件
-# 依赖 Dockerfile.base 构建的镜像: beam_chat_builder:latest
+# 依赖 Dockerfile.base 构建的镜像: elixir-rust-builder:latest
 # ==========================================
 
-FROM beam_chat_builder:latest
+FROM elixir-rust-builder:latest
 
 # 切换到开发环境
 ENV MIX_ENV=dev

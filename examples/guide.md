@@ -214,14 +214,14 @@ docker build -f Dockerfile.base \
   --build-arg ELIXIR_VERSION=1.17.3 \
   --build-arg OTP_VERSION=27.2.3 \
   --build-arg NODE_VERSION=20 \
-  -t phoenix_base:e1.17-otp27-n20 .
+  -t elixir-rust-builder:e1.17-otp27-n20 .
 
 # 构建 Elixir 1.14 + OTP 25 + Node 18 (用于旧项目)
 docker build -f Dockerfile.base \
   --build-arg ELIXIR_VERSION=1.14.5 \
   --build-arg OTP_VERSION=25.3.2.2 \
   --build-arg NODE_VERSION=18 \
-  -t phoenix_base:e1.14-otp25-n18 .
+  -t elixir-rust-builder:e1.14-otp25-n18 .
 ```
 
 ### 在项目中使用指定版本
@@ -230,7 +230,7 @@ docker build -f Dockerfile.base \
 
 ```dockerfile
 # Dockerfile.dev
-FROM phoenix_base:e1.14-otp25-n18
+FROM elixir-rust-builder:e1.14-otp25-n18
 
 ENV MIX_ENV=dev
 # ...
@@ -239,35 +239,33 @@ ENV MIX_ENV=dev
 
 这样你就可以在同一台机器上轻松切换和管理不同技术栈组合的开发环境，而互不干扰。
 
-## 5. 云端构建与共享 (GitHub Actions)
+## 5. 云端构建与共享 (Docker Hub)
 
-为了避免在每台新机器上都编译 10 分钟的基础镜像，我们增加了一个 GitHub Action 流程来自动构建并推送到 GitHub Container Registry (GHCR)。这是免费且公开的。
+为了避免在每台新机器上都编译 10 分钟的基础镜像，我们增加了一个 GitHub Action 流程来自动构建并推送到 **Docker Hub**。
 
 ### 1. 触发构建
 
 1.  进入 GitHub 仓库页面 -> **Actions**。
 2.  选择 **Build & Push Base Image**。
 3.  点击 **Run workflow**。
-4.  你可以输入指定的 Elixir/Node 版本。
-5.  构建完成后，镜像会出现在 GitHub 首页右侧的 Packages 栏目中。
+4.  构建完成后，镜像会推送到你的 Docker Hub 仓库 (`your-name/elixir-rust-builder`)。
 
 ### 2. 本地使用云端镜像
 
 构建完成后，你不需要 `docker build -f Dockerfile.base ...` 了，直接修改 `Dockerfile.dev` 或 `Dockerfile.quick`：
 
 ```dockerfile
-# 将 my_project_base 替换为你的云端镜像地址
-# 注意：GitHub 用户名和项目名必须小写
-FROM ghcr.io/你的用户名/你的项目名_base:latest
+# 将 <username> 替换为你的 Docker Hub 用户名
+FROM <username>/elixir-rust-builder:latest
 
 # 或者指定具体版本
-# FROM ghcr.io/你的用户名/你的项目名_base:e1.17-otp27-n20
+# FROM <username>/elixir-rust-builder:e1.17.3-otp27.2.3-n20
 ```
 
 ### 3. 拉取镜像
 
 ```powershell
-docker pull ghcr.io/你的用户名/你的项目名_base:latest
+docker pull <username>/elixir-rust-builder:latest
 ```
 
 这样，无论你换到哪台机器（Windows, Mac, Linux），只要有 Docker，几秒钟就能拉取好完整的开发/构建环境。

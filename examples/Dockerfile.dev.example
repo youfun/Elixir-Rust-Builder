@@ -1,11 +1,11 @@
-# 获取刚推送到 GHCR 的镜像
-# 格式: ghcr.io/用户名/项目名_base:tag
+# 获取刚推送到 Docker Hub 的镜像
+# 格式: docker.io/用户名/elixir-rust-builder:tag
 # 例如:
-# FROM ghcr.io/your_github_username/beam_chat_desktop_base:e1.17-otp27-n20
+# FROM docker.io/your_dockerhub_username/elixir-rust-builder:e1.17.3-otp27.2.3-n20
 
-# 这里暂时写死一个示例，你需要替换为自己的用户名 (全部小写)
+# 这里暂时写死一个示例，你需要替换为自己的 Docker Hub 用户名
 # 也可以配置 ENV 变量
-FROM ghcr.io/${GITHUB_REPOSITORY_OWNER}/beam_chat_desktop_base:latest
+FROM docker.io/${DOCKER_USERNAME}/elixir-rust-builder:latest
 
 # 切换到开发环境
 ENV MIX_ENV=dev
