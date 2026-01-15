@@ -1,0 +1,72 @@
+name: Build & Push Base Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      elixir_version:
+        description: 'Elixir Version (e.g. 1.17.3)'
+        required: true
+        default: '1.17.3'
+      otp_version:
+        description: 'OTP Version (e.g. 27.2.3)'
+        required: true
+        default: '27.2.3'
+      node_version:
+        description: 'Node Version (e.g. 20)'
+        required: true
+        default: '20'
+      tag_suffix:
+        description: 'Optional Tag Suffix (e.g. -custom)'
+        required: false
+        default: ''
+
+env:
+  # 镜像名称: elixir-rust-builder
+  # 最终会推送到 Docker Hub: <DOCKERHUB_USERNAME>/elixir-rust-builder
+  IMAGE_NAME: elixir-rust-builder
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Generate Tags
+        id: meta
+        run: |
+          # 组合版本号标签: e1.17.3-otp27.2.3-n20
+          VERSION_TAG="e${{ inputs.elixir_version }}-otp${{ inputs.otp_version }}-n${{ inputs.node_version }}${{ inputs.tag_suffix }}"
+          
+          # 构建完整镜像引用: username/cleaneye-builder
+          FULL_IMAGE_NUM="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}"
+          
+          echo "Generated Version Tag: $VERSION_TAG"
+          # 输出两个 Tag: 具体版本 和 latest
+          echo "TAGS=${FULL_IMAGE_NUM}:${VERSION_TAG},${FULL_IMAGE_NUM}:latest" >> $GITHUB_ENV
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.base
+          push: true
+          tags: ${{ env.TAGS }}
+          build-args: |
+            ELIXIR_VERSION=${{ inputs.elixir_version }}
+            OTP_VERSION=${{ inputs.otp_version }}
+            NODE_VERSION=${{ inputs.node_version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
